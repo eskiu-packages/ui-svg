@@ -45,7 +45,8 @@ struct SvgPaint {
     int stroke_kind; int64 stroke;
     double stroke_width = 1; double opacity = 1; double fill_opacity = 1; double stroke_opacity = 1;
     bool evenodd; int cap; int join; double miter = 4;
-    bool hidden;
+    bool hidden;   // visibility, which a child may turn back on
+    bool gone;     // display: none, which it may not
     SvgMatrix m;
 }
 
@@ -66,7 +67,7 @@ void svg_point(SvgOut* o, string command, double x, double y) {
     // Rounding left by the trigonometry ("8.88e-16") is 0.
     if (fabs(tx) < 1e-9) { tx = 0.0; }
     if (fabs(ty) < 1e-9) { ty = 0.0; }
-    String_appendf(&o.text, "%s%.6g %.6g", command, tx, ty);
+    String_appendf(&o.text, "%s%.6g %.6g", command, svg_finite(tx), svg_finite(ty));
 }
 
 // Starts a new subpath at (x, y): an absolute M command.
@@ -143,6 +144,12 @@ void svg_skip(SvgScan* sc) {
     if (sc.s[sc.at] == ',') { sc.at++; while (svg_space(sc.s[sc.at])) { sc.at++; } }
 }
 
+// `v` within what the hosts can draw (they read 32-bit floats, and not "inf" or "nan").
+double svg_finite(double v) {
+    if (v != v) { return 0.0; }
+    return v > 1e9 ? 1e9 : v < -1e9 ? -1e9 : v;
+}
+
 // Reads the next number (sign, digits, fraction, exponent), after whitespace and at most
 // one comma, into `out` and moves past it; false, with the cursor unmoved, when no number
 // follows.
@@ -172,7 +179,7 @@ bool svg_number(SvgScan* sc, *double out) {
             i = j;
         }
     }
-    *out = sign * value;
+    *out = svg_finite(sign * value);
     sc.at = i;
     return true;
 }
@@ -498,7 +505,7 @@ void svg_property(SvgPaint* p, string name, string value) {
     } else if (strcmp(name, "stroke-linejoin") == 0) {
         p.join = strstr(value, "round") != null ? 1 : strstr(value, "bevel") != null ? 2 : 0;
     } else if (strcmp(name, "stroke-miterlimit") == 0) { p.miter = svg_length(value, p.miter); }
-    else if (strcmp(name, "display") == 0) { if (strstr(value, "none") != null) { p.hidden = true; } }
+    else if (strcmp(name, "display") == 0) { if (strstr(value, "none") != null) { p.gone = true; } }
     else if (strcmp(name, "visibility") == 0) { p.hidden = strstr(value, "hidden") != null || strstr(value, "collapse") != null; }
 }
 
@@ -580,7 +587,7 @@ bool svg_skipped(string text, int start, int end) {
 
 // One shape, if it draws anything: its paint line, then its path line.
 void svg_shape(SvgOut* o, SvgPaint* p, string text, int start, int end, List<SvgAttr>* attrs) {
-    if (p.hidden) { return; }
+    if (p.hidden || p.gone) { return; }
     bool fills = p.fill_kind != SvgNone && !svg_name_is(text, start, end, "line") && !svg_name_is(text, start, end, "polyline");
     bool strokes = p.stroke_kind != SvgNone && p.stroke_width > 0.0;
     // A polyline fills too, as in browsers.
@@ -615,7 +622,7 @@ void svg_shape(SvgOut* o, SvgPaint* p, string text, int start, int end, List<Svg
     svg_paint_out(&o.text, fills ? p.fill_kind : SvgNone, p.fill, p.opacity * p.fill_opacity);
     String_append(&o.text, " ");
     svg_paint_out(&o.text, strokes ? p.stroke_kind : SvgNone, p.stroke, p.opacity * p.stroke_opacity);
-    String_appendf(&o.text, " %.6g %d %d %d %.6g\n", p.stroke_width * scale, p.evenodd ? 1 : 0, p.cap, p.join, p.miter);
+    String_appendf(&o.text, " %.6g %d %d %d %.6g\n", svg_finite(p.stroke_width * scale), p.evenodd ? 1 : 0, p.cap, p.join, p.miter);
     String_append(&o.text, shape.text.data);
     String_append(&o.text, "\n");
     String_free(&shape.text);

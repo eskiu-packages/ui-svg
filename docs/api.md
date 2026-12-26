@@ -65,7 +65,8 @@ struct SvgPaint {
     int stroke_kind; int64 stroke;
     double stroke_width = 1; double opacity = 1; double fill_opacity = 1; double stroke_opacity = 1;
     bool evenodd; int cap; int join; double miter = 4;
-    bool hidden;
+    bool hidden;   // visibility, which a child may turn back on
+    bool gone;   // display: none, which it may not
     SvgMatrix m;
 }
 ```
@@ -177,6 +178,14 @@ void svg_skip(SvgScan* sc)
 ```
 
 Whitespace and at most one comma.
+
+### svg_finite
+
+```eskiu
+double svg_finite(double v)
+```
+
+`v` within what the hosts can draw (they read 32-bit floats, and not "inf" or "nan").
 
 ### svg_number
 

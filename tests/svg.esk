@@ -69,6 +69,13 @@ int main() {
         items.free();
         ui_complete(ui.sequence);
     });
+    String odd; double ow; double oh;
+    bool ok = svg_compile("<svg viewBox=\"0 0 1e400 9\" stroke=\"red\" stroke-miterlimit=\"1e999\"><path d=\"M0 0L1e400 -1e400\"/></svg>", &odd, &ow, &oh);
+    check(ok && strstr(odd.data, "inf") == null && strstr(odd.data, "nan") == null, "no number the hosts cannot read");
+    odd.clear();
+    svg_compile("<svg viewBox=\"0 0 9 9\"><g display=\"none\"><path visibility=\"visible\" d=\"M1 1L2 2\"/></g><g visibility=\"hidden\"><path visibility=\"visible\" d=\"M3 3L4 4\"/></g></svg>", &odd, &ow, &oh);
+    check(strstr(odd.data, "M1 1") == null && strstr(odd.data, "M3 3") != null, "display none hides what visibility shows");
+    odd.free();
     ui_mount() {
         Svg(Style{width: 48, color: rgb(255, 0, 0)}, "<svg viewBox=\"0 0 24 12\"><path d=\"M0 0H24\"/></svg>");
     }
